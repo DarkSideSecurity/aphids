@@ -19,6 +19,29 @@ R = '\033[91m'  # red
 W = '\033[0m'   # white
 
 
+DEFAULT_API_URL = 'https://api.hive.darksidesecurity.io'
+
+
+def resolve_endpoints(api_url=None, ws_url=None, agent=False, env=None):
+    """Return (api_url, ws_url): explicit argument, then environment, then default.
+
+    The WebSocket host belongs to the same Hive deployment as the API, so it is
+    derived from it: agents connect to ws.agents.<domain>, scans to
+    ws.continuity.<domain>. A key must never go to a deployment nobody named.
+    """
+    env = os.environ if env is None else env
+    api_url = api_url or env.get('APHIDS_API_URL') or DEFAULT_API_URL
+    if '://' not in api_url:
+        api_url = 'https://' + api_url
+    uri = urlparse(api_url)
+    ws_url = ws_url or env.get('APHIDS_WS_URL')
+    if not ws_url:
+        host = uri.hostname or ''
+        domain = host[4:] if host.startswith('api.') else host
+        ws_url = f"wss://ws.{'agents' if agent else 'continuity'}.{domain}"
+    return uri._replace(path='', params='', query='', fragment='').geturl(), ws_url
+
+
 class Aphids(object):
 
     def __init__(self):
@@ -80,8 +103,8 @@ class Aphids(object):
         parser.add_argument('--target-domain', help="[Online Mode Only] Target DOMAIN for runbook. Should be a resolvable domain, often used for subdomain enumeration.")
         parser.add_argument('--target-dir', help="[Online Mode Only] Target directory for runbook. Should be a relative path to a directory containing the target files, or simply '.' for the current directory.")
         parser.add_argument('-k', '--api-key', help="[Online Mode Only] API Key for interacting with Valis or Continuity")
-        parser.add_argument('-u', '--api-url', help="[Online Mode Only] Hive API Url", default="https://api.hive.darksidsecurity.io")
-        parser.add_argument('-uw', '--wsapi-url', help="[Online Mode Only] Hive WS API Url", default="wss://ws.continuity.hive.darksidsecurity.io")
+        parser.add_argument('-u', '--api-url', help="[Online Mode Only] Hive API Url (default: env APHIDS_API_URL, else https://api.hive.darksidesecurity.io)", default=None)
+        parser.add_argument('-uw', '--wsapi-url', help="[Online Mode Only] Hive WS API Url (default: env APHIDS_WS_URL, else derived from the API Url)", default=None)
         parser.add_argument('-e', '--engagement', help="[Online Mode Only] Engagement ID from Hive UI")   
         parser.add_argument('-n', '--network', help="[Online Mode Only] Specify a network name or domain to prevent dns/ip collisions (use when testing non public internet. Example: domain.local)", default="public")   
         parser.add_argument('-sp', '--static-path', dest='static_path', help='A relative or absolute path for running scans on a local directory, this will become the working directory.', metavar='/DevCode/MyApplication/')
@@ -131,9 +154,11 @@ class Aphids(object):
             self.exit_on_idle = args.exit_on_idle
             self.ws_url = args.ws_url
             self.debug = args.debug
+            if not args.api_key and not args.config:
+                args.api_key = os.environ.get('APHIDS_API_KEY')
             # Agent mode requires an API key via -k or config file
             if not args.api_key and not args.config:
-                print(f'{R}Error: Agent mode requires an API key. Use -k YOUR_API_KEY{W}')
+                print(f'{R}Error: Agent mode requires an API key. Use -k YOUR_API_KEY or set APHIDS_API_KEY{W}')
                 exit(1)
         elif args.options:
             self.options = yaml.safe_load(args.options)
@@ -189,12 +214,12 @@ class Aphids(object):
         if args.config:
             self.config = yaml.safe_load(args.config)
         elif args.api_key:
-            uri = urlparse(args.api_url)
+            api_url, _ = resolve_endpoints(args.api_url, args.wsapi_url, self.agent_mode)
             self.config = {
                 "authorization": {
                     "apiKey": args.api_key
                 },
-                "baseUrl": uri._replace(path="").geturl(),
+                "baseUrl": api_url,
                 "endpoints":{
                     "valis": {
                         "path": "/valis/"
@@ -205,8 +230,11 @@ class Aphids(object):
                 },
                 "debug": args.debug if args.debug else False
             }
-        if args.wsapi_url and self.config:
-            self.config["baseWsUrl"] = args.wsapi_url
+        if self.config:
+            if args.wsapi_url or not args.config or not self.config.get("baseWsUrl"):
+                # A config file's own baseUrl decides the deployment when one is given.
+                _, ws = resolve_endpoints(args.api_url or self.config.get("baseUrl"), args.wsapi_url, self.agent_mode)
+                self.config["baseWsUrl"] = ws
         if args.static_path:
             self.map_path = args.static_path
         if args.image:
@@ -237,6 +265,8 @@ class Aphids(object):
         api_key = args.api_key if hasattr(args, 'api_key') and args.api_key else os.environ.get('APHIDS_API_KEY')
         api_url = args.api_url if hasattr(args, 'api_url') and args.api_url else os.environ.get('APHIDS_API_URL')
         ws_url = args.wsapi_url if hasattr(args, 'wsapi_url') and args.wsapi_url else os.environ.get('APHIDS_WS_URL')
+        if api_key:
+            api_url, ws_url = resolve_endpoints(api_url, ws_url)
         refresh = args.mcp_refresh if hasattr(args, 'mcp_refresh') else False
         runtime_name = args.runtime if hasattr(args, 'runtime') else None
 
