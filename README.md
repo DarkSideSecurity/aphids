@@ -19,7 +19,7 @@
 
 > **Known issues (3.0.0)**
 >
-> - Known issue in 3.0.0: the exit status does not reflect findings or upload failures; do not use it as a CI gate. Fix tracked for the next release (aphids-core #34).
+> - Known issue in 3.0.0: the exit status does not reflect findings or upload failures; do not use it as a CI gate. Fix tracked for the next release.
 > - Config in 3.0.0: put your API key in `authorization.apiKey` (`api_key` is ignored), and end `baseUrl` with `/`. The scan modes (`-o`, `-r`, `-at`, `-se`) do not read `APHIDS_API_KEY`; see [API Key Management](#api-key-management).
 
 ## Table of Contents
