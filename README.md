@@ -17,6 +17,11 @@
 
 ---
 
+> **Known issues (3.0.0)**
+>
+> - Known issue in 3.0.0: the exit status does not reflect findings or upload failures; do not use it as a CI gate. Fix tracked for the next release.
+> - Config in 3.0.0: put your API key in `authorization.apiKey` (`api_key` is ignored), and end `baseUrl` with `/`. The scan modes (`-o`, `-r`, `-at`, `-se`) do not read `APHIDS_API_KEY`; see [API Key Management](#api-key-management).
+
 ## Table of Contents
 
 - [Overview](#overview)
@@ -235,8 +240,10 @@ export APHIDS_API_KEY="your-api-key"
 
 # Then run normally — no -k flag needed
 aphids-cli --mcp
-aphids-cli -r RUNBOOK_ID --target-url https://example.com
+aphids-cli --agent
 ```
+
+> **3.0.0:** the scan modes (`-o`, `-r`, `-at`, `-se`) do not read `APHIDS_API_KEY`. Until the next release, give them the key in a config file instead: `-c config.yaml` with the key in `authorization.apiKey` and a `baseUrl` that ends with `/`.
 
 For MCP client configurations (Windsurf, Claude Desktop, Cursor), pass the key via the `env` block — this keeps it out of the `args` array and out of process listings:
 
